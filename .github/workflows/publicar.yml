@@ -29,8 +29,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: python3 scripts/aplicar_config.py
+      # Trava (dono 14/12: "deixe uma trava para não voltar"): o Time Resolve abre só os chamados (src/main.tsx),
+      # nunca o Time em Campo inteiro (src/novo/main.tsx). Se a troca não aconteceu, nada é publicado.
+      - name: Trava - Time Resolve abre só os chamados
+        run: |
+          grep -q 'src="/src/main.tsx"' index.html || { echo "::error::O Time Resolve ia abrir o Time em Campo inteiro (a entrada não foi trocada para src/main.tsx). Nada foi publicado."; exit 1; }
+          if grep -q 'src="/src/novo/main.tsx"' index.html; then echo "::error::O Time Resolve ainda aponta para o Time em Campo novo. Nada foi publicado."; exit 1; fi
+          grep -q '<title>Time Resolve' index.html || { echo "::error::O nome do site não é Time Resolve. Nada foi publicado."; exit 1; }
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+      # as mesmas travas do Time em Campo (erros já corrigidos não voltam), também antes de publicar o Time Resolve
+      - name: Travas contra volta de erros
+        run: node scripts/travas.mjs
       - uses: actions/configure-pages@v5
         with: { enablement: true }
       - uses: actions/upload-pages-artifact@v3
@@ -38,3 +48,13 @@ jobs:
       - run: sleep 15
       - id: deploy
         uses: actions/deploy-pages@v4
+      # Guarda depois de publicar: o site no ar tem de se chamar Time Resolve (e não Time em Campo)
+      - name: Guarda - site no ar é o Time Resolve
+        run: |
+          for i in 1 2 3 4 5 6; do
+            sleep 30
+            t=$(curl -fsSL "https://timeresolve.site/?guarda=$(date +%s)" | grep -o '<title>[^<]*</title>' || true)
+            echo "título no ar: $t"
+            case "$t" in *"Time Resolve"*) echo "✅ timeresolve.site abre o Time Resolve"; exit 0;; esac
+          done
+          echo "::error::timeresolve.site não está mostrando o Time Resolve depois de publicar (título: $t)"; exit 1
